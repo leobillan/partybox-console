@@ -16,17 +16,25 @@ const fx = new Effects();
 const audio = new AudioEngine();
 const dbgEl = $('dbg');
 const hx = toHex;
+const rxBuf = [];
+function annotate(u) {
+  if (u.length >= 5 && u[0] === 0xaa && u[1] === 0x00 && u[2] === 0x02) return `  ACK cmd=0x${u[3].toString(16).toUpperCase()} ${u[4] === 0 ? 'OK' : 'ERREUR ' + u[4]}`;
+  if (u[0] === 0xaa && u.length >= 3) return `  [AA cmd=0x${u[1].toString(16).toUpperCase()} len=${u[2]}]`;
+  return '';
+}
 function dbg(dir, bytes, tag) {
   const t = new Date().toISOString().slice(11, 23);
-  let extra = '';
-  if (dir !== 'tx' || tag === 'raw' || (tag || '').startsWith('raw')) {
-    extra = `  "${toAscii(bytes)}"`;
+  if (dir === 'rx') rxBuf.push({ t: performance.now(), hex: hx(bytes), note: annotate(bytes) });
+  const hexTxt = bytes.length ? hx(bytes) : '<VIDE>';
+  let extra = `  [${bytes.length} o]` + annotate(bytes);
+  if (bytes.length && (dir !== 'tx' || String(tag).startsWith('raw'))) {
+    extra += `  "${toAscii(bytes)}"`;
     try { const j = JSON.parse(new TextDecoder().decode(bytes)); extra += '  JSON ' + JSON.stringify(j); } catch {}
   }
   const span = document.createElement('div'); span.className = dir === 'read' ? 'rd' : dir;
   span.dataset.hex = hx(bytes);
-  span.textContent = `${t} ${dir === 'tx' ? '→' : dir === 'read' ? '◇' : '←'} ${hx(bytes)}  (${tag || ''})${extra}`;
-  dbgEl.append(span); while (dbgEl.childElementCount > 500) dbgEl.firstChild.remove();
+  span.textContent = `${t} ${dir === 'tx' ? '→' : dir === 'read' ? '◇' : '←'} ${hexTxt}${extra}  (${tag || ''})`;
+  dbgEl.append(span); while (dbgEl.childElementCount > 600) dbgEl.firstChild.remove();
   dbgEl.scrollTop = dbgEl.scrollHeight;
 }
 const jbl = new JblLink({ onFrame: dbg, onTree: renderTree, onLog: log, onStatus: (s, n) => chip('jbl', s, n, 'JBL') });
@@ -192,7 +200,7 @@ function renderTree(chars) {
     if (c.props.some((p) => p.startsWith('write'))) { const o = document.createElement('option'); o.value = c.id; o.textContent = `#${c.id} …${c.uuid.slice(-8)} [${c.props.join(',')}]`; sel.append(o); }
   });
   if (prev) sel.value = prev;
-  if (!sel.value && jbl.driver === 'aa') { const t = chars.find((c) => c.uuid.endsWith('0002')); if (t) sel.value = t.id; }
+  if (!sel.value) { const t = chars.find((c) => c.uuid.endsWith('0082')) || chars.find((c) => c.uuid.endsWith('0002')); if (t) sel.value = t.id; }
 }
 $('rescan').onclick = async () => { if (!jbl.connected) return log('Connectez-vous d\'abord', 'err'); await jbl.scan(); log('Re-scan terminé', 'ok'); };
 $('addUuid').onclick = () => {
@@ -228,3 +236,58 @@ try {
   const c = JSON.parse(localStorage.getItem('tplCfg') || 'null');
   if (c) { $('drv').value = c.drv; $('tplMode').value = c.mode; $('tplColor').value = c.color; $('tplPat').value = c.pattern; $('tplSw').value = c.sw; $('tplResp').checked = c.withResponse; }
 } catch {}
+
+// --- AA fuzzer: steps through documented frame variants, shows ACK per frame ---
+const F = (label, hex, group = 'doc') => ({ label, bytes: parseHex(hex), group });
+const WHITE = 'FF FF FF';
+function fuzzList(exp) {
+  const L = [
+    F('Préambule: device info', 'AA 11 00'), F('Préambule: light info', 'AA 31 00'), F('Préambule: feature info', 'AA A1 00'),
+    F('Préambule: player info', 'AA 41 00'), F('Heartbeat', 'AA EA 00'),
+    F('Switch lumière ON', 'AA 33 04 00 99 01 01'),
+    F('Motif 8 Custom', 'AA 33 04 00 31 01 08'),
+    F('Couleur blanche (loop=1, idx 0)', `AA 33 09 00 36 01 01 32 03 ${WHITE}`),
+    F('Couleur blanche (loop=0)', `AA 33 09 00 36 01 00 32 03 ${WHITE}`),
+    F('Couleur blanche (loop=2)', `AA 33 09 00 36 01 02 32 03 ${WHITE}`),
+    F('Couleur blanche (idx 1)', `AA 33 09 01 36 01 01 32 03 ${WHITE}`),
+    F('Couleur blanche (idx 2)', `AA 33 09 02 36 01 01 32 03 ${WHITE}`),
+    F('Motif 9 Loop', 'AA 33 04 00 31 01 09'),
+    F('Couleur blanche après Loop', `AA 33 09 00 36 01 01 32 03 ${WHITE}`),
+    F('Motif 13 Freeze', 'AA 33 04 00 31 01 0D'),
+    F('Motif 7 Flash', 'AA 33 04 00 31 01 07'),
+    F('Motif 1 Rock', 'AA 33 04 00 31 01 01'),
+    F('Switch OFF', 'AA 33 04 00 99 01 00'),
+    F('Switch ON', 'AA 33 04 00 99 01 01'),
+  ];
+  if (exp) L.push(
+    F('EXP couleur sans idx (len 8)', `AA 33 08 36 01 01 32 03 ${WHITE}`, 'exp'),
+    F('EXP couleur seule token 0x32', `AA 33 07 00 32 03 ${WHITE}`, 'exp'),
+    F('EXP cmd 0x32 + payload couleur', `AA 32 09 00 36 01 01 32 03 ${WHITE}`, 'exp'),
+    F('EXP cmd 0x34 + payload couleur', `AA 34 09 00 36 01 01 32 03 ${WHITE}`, 'exp'),
+    F('EXP cmd 0x35 + payload couleur', `AA 35 09 00 36 01 01 32 03 ${WHITE}`, 'exp'),
+  );
+  return L;
+}
+let fuzzI = 0, fuzzRun = false;
+async function fuzzStep() {
+  const list = fuzzList($('fzExp').checked);
+  if (fuzzI >= list.length) { fuzzI = 0; fuzzRun = false; $('fzAuto').textContent = 'Auto'; return log('Fuzzer terminé', 'ok'); }
+  const id = +$('chSel').value, it = list[fuzzI++];
+  const t0 = performance.now();
+  try { await jbl.writeChar(id, it.bytes, $('sndResp').checked); } catch (e) { log('Fuzzer: ' + e.message, 'err'); fuzzRun = false; return; }
+  await new Promise((r) => setTimeout(r, 700));
+  const got = rxBuf.filter((x) => x.t >= t0);
+  log(`Fuzz ${fuzzI}/${list.length} « ${it.label} » → ${got.length ? got.map((g) => g.hex + g.note).join(' | ') : 'pas de réponse'}`);
+  $('fzInfo').textContent = `${fuzzI}/${list.length} — ${it.label}`;
+}
+$('fzStep').onclick = () => { if (!jbl.connected) return log('Non connecté', 'err'); fuzzStep(); };
+$('fzReset').onclick = () => { fuzzI = 0; fuzzRun = false; $('fzInfo').textContent = '0'; };
+$('fzAuto').onclick = async () => {
+  if (!jbl.connected) return log('Non connecté', 'err');
+  if (fuzzRun) { fuzzRun = false; return; }
+  fuzzRun = true; $('fzAuto').textContent = 'Pause';
+  fx.mode = 'idle';
+  while (fuzzRun && jbl.connected) { await fuzzStep(); if (fuzzI === 0) break; await new Promise((r) => setTimeout(r, +$('fzDelay').value)); }
+  fuzzRun = false; $('fzAuto').textContent = 'Auto';
+};
+$('subAll').onchange = (e) => (jbl.subAll = e.target.checked);

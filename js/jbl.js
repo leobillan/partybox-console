@@ -30,6 +30,7 @@ export function parseHex(str) {
   if (!b.length || [...b].some(Number.isNaN)) throw new Error('hex invalide');
   return b;
 }
+export const u8 = (dv) => new Uint8Array(dv.buffer.slice(dv.byteOffset, dv.byteOffset + dv.byteLength));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const h4 = (n) => n.toString(16).padStart(4, '0');
 
@@ -60,7 +61,7 @@ export class JblLink {
     this.connected = false; this.pattern = null; this.loopByte = 1; this.verbose = false; this.autoCustom = true;
     this.driver = 'aa';                        // 'aa' | 'tpl'
     this.tpl = { charId: '', mode: 'text', color: '', pattern: '', sw: '', withResponse: false };
-    this.extraUuids = [];
+    this.extraUuids = []; this.subAll = false;
   }
   static supported() { return 'bluetooth' in navigator; }
   setMaxRate(hz) { this.minGap = Math.round(1000 / hz); }
@@ -72,7 +73,9 @@ export class JblLink {
     const server = await this.dev.gatt.connect();
     this.connected = true;
     await this.scan(server);
-    const aa = this.chars.find((c) => c.uuid === TX);
+    // AA write characteristic: …0002 normally; Club 120 here exposes …0081 (notify) / …0082 (write)
+    const w = (c) => c.uuid.startsWith(BASE) && (c.props.includes('write') || c.props.includes('writeWithoutResponse'));
+    const aa = this.chars.find((c) => c.uuid === TX) || this.chars.find((c) => c.uuid === BASE + '0082') || this.chars.find(w);
     if (aa) {
       this.tx = aa.ch; this.driver = 'aa';
       this.hb = setInterval(() => this._write(Cmd.heartbeat(), 'hb').catch(() => {}), 5000);
@@ -107,15 +110,17 @@ export class JblLink {
     this.onTree(this.chars);
     for (const c of this.chars) {
       const tag = c.uuid.slice(0, 8) + '…' + c.uuid.slice(-4);
-      if (c.props.includes('notify') || c.props.includes('indicate')) {
-        try {
+      const harman = c.uuid.startsWith(BASE);
+      if ((c.props.includes('notify') || c.props.includes('indicate')) && (harman || this.subAll)) {
+        await sleep(250);                    // CoreBluetooth dislikes bursts of CCCD writes
+        for (let attempt = 0; attempt < 2; attempt++) try {
           c.ch.addEventListener('characteristicvaluechanged', (e) =>
-            this.onFrame('rx', new Uint8Array(e.target.value.buffer.slice(0)), tag));
-          await c.ch.startNotifications(); c.subscribed = true;
-        } catch (e) { this.log(`notify ${tag}: ${e.message}`, 'warn'); }
+            this.onFrame('rx', u8(e.target.value), tag));
+          await c.ch.startNotifications(); c.subscribed = true; break;
+        } catch (e) { this.log(`notify ${tag}: ${e.message}${attempt ? '' : ' (retry)'}`, 'warn'); await sleep(600); }
       }
       if (c.props.includes('read')) {
-        try { const v = await c.ch.readValue(); this.onFrame('read', new Uint8Array(v.buffer.slice(0)), tag); } catch {}
+        try { const v = await c.ch.readValue(); this.onFrame('read', u8(v), tag); } catch {}
       }
     }
     this.onTree(this.chars);

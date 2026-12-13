@@ -102,6 +102,17 @@
       <label><input type="checkbox" id="sndResp"> avec réponse</label>
     </div>
     <div class="row"><input id="sndData" class="txt" style="flex:1;min-width:260px" value="AA 31 00"><button class="btn" id="sndBtn">Envoyer</button></div>
+    <h3>Fuzzer / Tester commandes AA</h3>
+    <div class="row">
+      <button class="btn accent" id="fzAuto">Auto</button>
+      <button class="btn" id="fzStep">Pas à pas</button>
+      <button class="btn ghost" id="fzReset">Reset</button>
+      <label>Délai <select id="fzDelay"><option value="1500">1,5 s</option><option value="3000" selected>3 s</option><option value="5000">5 s</option></select></label>
+      <label><input type="checkbox" id="fzExp"> inclure variantes expérimentales (cmd 0x32/34/35, sans idx)</label>
+      <span class="hint" id="fzInfo">0</span>
+    </div>
+    <div class="row"><label><input type="checkbox" id="subAll"> Activer les notifs sur TOUTES les caractéristiques (avant connexion ; peut échouer sur macOS)</label></div>
+    <p class="hint">Envoie sur la caractéristique choisie dans « Envoyer » (…0082 sélectionnée automatiquement si présente). Regardez les anneaux à chaque pas : le journal indique l'ACK (<code>AA 00 02 cmd status</code>) de chaque trame.</p>
     <h3>Driver lumière (Rainbow / Strobe)</h3>
     <div class="row">
       <select id="drv"><option value="aa">Harman AA (PartyBox)</option><option value="tpl">Template personnalisé (format JBL One)</option></select>
