@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PartyBox Console — DJ Light Controller</title>
+<meta name="theme-color" content="#0b0c10">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo"></span><b>PARTYBOX</b><i>CONSOLE</i></div>
+  <div class="conn">
+    <div class="chip" id="jblChip"><span class="led"></span><span id="jblTxt">JBL hors ligne</span></div>
+    <button id="jblBtn" class="btn">Connecter JBL (BLE)</button>
+    <div class="chip" id="serChip"><span class="led"></span><span id="serTxt">Serial hors ligne</span></div>
+    <select id="baud" title="Baudrate">
+      <option>9600</option><option>57600</option><option>115200</option><option selected>230400</option><option>460800</option><option>921600</option>
+    </select>
+    <select id="fmt" title="Format des trames">
+      <option value="json">JSON lines</option><option value="csv">CSV</option><option value="binary">Binaire AA 4C</option>
+    </select>
+    <button id="serBtn" class="btn">Connecter port série</button>
+  </div>
+</header>
+
+<div id="compat" class="warn" hidden></div>
+
+<main class="grid">
+  <section class="panel span2">
+    <h2>Analyseur de spectre <small id="bpm">— BPM</small></h2>
+    <canvas id="spec" width="1400" height="360"></canvas>
+    <div class="row">
+      <button id="micBtn" class="btn">🎤 Micro</button>
+      <button id="tabBtn" class="btn">🖥 Audio onglet / système</button>
+      <button id="stopBtn" class="btn ghost">Stop</button>
+      <span class="legend"><i class="b"></i>Basses <i class="m"></i>Médiums <i class="h"></i>Aigus</span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Niveaux</h2>
+    <div class="meters">
+      <div class="meter"><div class="bar"><div id="mB"></div><span id="thr"></span></div><label>BASS</label></div>
+      <div class="meter"><div class="bar"><div id="mM"></div></div><label>MID</label></div>
+      <div class="meter"><div class="bar"><div id="mH"></div></div><label>HIGH</label></div>
+    </div>
+    <div class="leds"><div class="big" id="kickLed">KICK</div><div class="big red" id="dropLed">DROP</div></div>
+    <label class="sl">Seuil de Drop (sensibilité) <b id="thrV">75%</b>
+      <input type="range" id="thrS" min="20" max="98" value="75"></label>
+  </section>
+
+  <section class="panel">
+    <h2>Sortie lumière</h2>
+    <div class="fixture" id="fixture"></div>
+    <div class="rgbtxt" id="rgbTxt">RGB 0 0 0</div>
+    <div class="modes">
+      <button id="rainbowBtn" class="btn big accent">🌈 Vague / Neon Rainbow</button>
+      <button id="offBtn" class="btn">Éteindre</button>
+    </div>
+    <label class="sl">Vitesse arc-en-ciel <b id="spdV">60°/s</b><input type="range" id="spdS" min="5" max="360" value="60"></label>
+    <label class="sl">Pulsation sur basses <b id="pulV">50%</b><input type="range" id="pulS" min="0" max="100" value="50"></label>
+  </section>
+
+  <section class="panel">
+    <h2>Stroboscope Drop</h2>
+    <label class="toggle"><input type="checkbox" id="autoStrobe" checked><span></span> Auto-strobe sur drop</label>
+    <div class="row">
+      <label>Couleur flash <input type="color" id="flashCol" value="#ffffff"></label>
+    </div>
+    <label class="sl">Fréquence <b id="hzV">8 Hz</b><input type="range" id="hzS" min="1" max="25" value="8"></label>
+    <label class="sl">Durée après drop <b id="holdV">1.5 s</b><input type="range" id="holdS" min="200" max="6000" step="100" value="1500"></label>
+    <label class="sl">Débit max BLE <b id="bleV">10 Hz</b><input type="range" id="bleS" min="2" max="30" value="10"></label>
+    <p class="hint">⚠ Lumière stroboscopique : risque pour les personnes photosensibles. Le BLE limite la fréquence réelle côté JBL (~½ du débit) ; le port série n'a pas cette limite.</p>
+  </section>
+
+  <section class="panel span2">
+    <h2>Pads live</h2>
+    <div class="pads" id="pads"></div>
+    <h3>Motifs JBL</h3>
+    <div class="pads small" id="patterns"></div>
+    <div class="row">
+      <label>Couleur fixe <input type="color" id="solidCol" value="#ff2a6d"></label>
+      <button class="btn" id="freezeBtn">❄ Figer la couleur actuelle</button>
+    </div>
+  </section>
+
+  <section class="panel span2">
+    <h2>Journal</h2>
+    <pre id="log"></pre>
+  </section>
+</main>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
