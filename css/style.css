@@ -56,3 +56,5 @@ input[type=color]{vertical-align:middle;width:44px;height:30px;border:1px solid 
 .pads.small .pad{height:46px;font-size:10px}
 .pad.sel{outline:2px solid var(--c)}
 #log{height:150px;overflow:auto;margin:0;padding:8px;background:#05060a;border:1px solid #000;border-radius:6px;font:12px var(--mono);color:#9aa3b8;white-space:pre-wrap}
+#dbg{height:220px;overflow:auto;margin:10px 0 0;padding:8px;background:#05060a;border:1px solid #000;border-radius:6px;font:12px var(--mono);white-space:pre-wrap}
+.tx{color:#ffb36b}.rx{color:#6be3ff}

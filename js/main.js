@@ -14,7 +14,16 @@ function log(msg, cls = '') {
 
 const fx = new Effects();
 const audio = new AudioEngine();
-const jbl = new JblLink({ onLog: log, onStatus: (s, n) => chip('jbl', s, n, 'JBL') });
+const dbgEl = $('dbg');
+const hx = (u) => [...u].map((b) => b.toString(16).padStart(2, '0')).join(' ').toUpperCase();
+function dbg(dir, bytes, tag) {
+  const t = new Date().toISOString().slice(11, 23);
+  const span = document.createElement('div'); span.className = dir;
+  span.textContent = `${t} ${dir === 'tx' ? '→' : '←'} ${hx(bytes)}  ${tag ? '(' + tag + ')' : ''}`;
+  dbgEl.append(span); while (dbgEl.childElementCount > 400) dbgEl.firstChild.remove();
+  dbgEl.scrollTop = dbgEl.scrollHeight;
+}
+const jbl = new JblLink({ onFrame: dbg, onLog: log, onStatus: (s, n) => chip('jbl', s, n, 'JBL') });
 const ser = new SerialLink({ onLog: log, onStatus: (s, n) => chip('ser', s, n, 'Serial') });
 
 function chip(k, s, n, label) {
@@ -53,8 +62,7 @@ $('solidCol').oninput = (e) => setSolid(hex2rgb(e.target.value));
 
 function applyModeToJbl() {
   if (!jbl.connected) return;
-  if (fx.mode === 'rainbow') { jbl.lights(true); jbl.setPattern(2); }   // force Neon, then stream HSV colours
-  else if (fx.mode === 'solid') { jbl.lights(true); jbl.setPattern(8); }
+  if (fx.mode === 'rainbow' || fx.mode === 'solid') { jbl.lights(true); jbl.setPattern(8); }   // Custom: Neon ignores streamed RGB
 }
 function setMode(m) {
   fx.mode = m; fx.blackout = false;
@@ -91,6 +99,7 @@ Object.entries(PATTERNS).forEach(([id, name]) => {
 });
 
 // --- output loop (setInterval keeps running better than rAF in background) ---
+let wasSw = false;
 let last = { rgb: [0, 0, 0], dropping: false, strobing: false };
 setInterval(() => {
   const now = performance.now();
@@ -98,7 +107,12 @@ setInterval(() => {
   last = fx.frame(audio, now);
   const [r, g, b] = last.rgb;
   const active = fx.mode !== 'idle' || last.strobing || fx.padFlash || fx.blackout;
-  if (active) jbl.setColor(r, g, b);
+  const swMode = $('strobeMode').value === 'switch';
+  if (last.strobing && swMode && last.strobeOn !== null) { jbl.setColor(...fx.flashColor); jbl.lights(last.strobeOn); wasSw = true; }
+  else {
+    if (wasSw) { jbl.lights(true); wasSw = false; }
+    if (active) jbl.setColor(r, g, b);
+  }
   if (ser.connected) {
     const q = (x) => Math.round(Math.min(1, x) * 255);
     ser.send(encodeFrame($('fmt').value, { r, g, b, bass: q(audio.bass), mid: q(audio.mid), high: q(audio.high), drop: +last.dropping, kick: +audio.kick }));
@@ -143,3 +157,18 @@ function draw(now) {
 }
 requestAnimationFrame(draw);
 log('Prêt. Connectez la JBL (BLE) et/ou un port série, puis lancez une source audio.');
+
+// --- debug panel ---
+const seq = (r, g, b) => { jbl.autoCustom = false; jbl.lights(true); jbl.setPattern(8); jbl.lastColor = ''; jbl.loopByte = +$('loopByte').value; jbl.autoCustom = $('autoCustom').checked; jbl.setColor(r, g, b); log(`Test RGB ${r},${g},${b}`); };
+$('tWhite').onclick = () => { fx.mode = 'idle'; seq(255, 255, 255); };
+$('tR').onclick = () => { fx.mode = 'idle'; seq(255, 0, 0); };
+$('tG').onclick = () => { fx.mode = 'idle'; seq(0, 255, 0); };
+$('tB').onclick = () => { fx.mode = 'idle'; seq(0, 0, 255); };
+$('tOff').onclick = () => { fx.mode = 'idle'; seq(0, 0, 0); };
+$('tInfo').onclick = () => jbl.raw('AA 31 00');
+$('loopByte').onchange = (e) => { jbl.loopByte = +e.target.value; jbl.lastColor = ''; };
+$('autoCustom').onchange = (e) => (jbl.autoCustom = e.target.checked);
+$('verbose').onchange = (e) => (jbl.verbose = e.target.checked);
+$('rawSend').onclick = () => { try { jbl.raw($('rawHex').value); } catch (e) { log(e.message, 'err'); } };
+$('dbgClear').onclick = () => (dbgEl.textContent = '');
+setInterval(() => ($('dbgPat').textContent = 'motif ' + (jbl.pattern ?? '?')), 500);

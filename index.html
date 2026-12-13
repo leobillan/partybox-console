@@ -70,6 +70,8 @@
     </div>
     <label class="sl">Fréquence <b id="hzV">8 Hz</b><input type="range" id="hzS" min="1" max="25" value="8"></label>
     <label class="sl">Durée après drop <b id="holdV">1.5 s</b><input type="range" id="holdS" min="200" max="6000" step="100" value="1500"></label>
+    <label class="sl">Mode strobe JBL
+      <select id="strobeMode"><option value="color">Couleur 255/0 (Custom)</option><option value="switch">Interrupteur lumière On/Off</option></select></label>
     <label class="sl">Débit max BLE <b id="bleV">10 Hz</b><input type="range" id="bleS" min="2" max="30" value="10"></label>
     <p class="hint">⚠ Lumière stroboscopique : risque pour les personnes photosensibles. Le BLE limite la fréquence réelle côté JBL (~½ du débit) ; le port série n'a pas cette limite.</p>
   </section>
@@ -83,6 +85,28 @@
       <label>Couleur fixe <input type="color" id="solidCol" value="#ff2a6d"></label>
       <button class="btn" id="freezeBtn">❄ Figer la couleur actuelle</button>
     </div>
+  </section>
+
+  <section class="panel span2">
+    <h2>Debug BLE / testeur brut <small id="dbgPat">motif ?</small></h2>
+    <div class="row">
+      <button class="btn accent" id="tWhite">Test toutes zones Blanc</button>
+      <button class="btn" id="tR">Rouge</button><button class="btn" id="tG">Vert</button><button class="btn" id="tB">Bleu</button>
+      <button class="btn" id="tOff">Noir</button>
+      <button class="btn" id="tInfo">Lire état lumière (AA 31 00)</button>
+    </div>
+    <div class="row">
+      <label>Octet 0x36 (loop) <select id="loopByte"><option>1</option><option>0</option><option>2</option><option>3</option></select></label>
+      <label><input type="checkbox" id="autoCustom" checked> Auto Custom (8)</label>
+      <label><input type="checkbox" id="verbose"> Log flux continu</label>
+    </div>
+    <div class="row">
+      <input id="rawHex" value="AA 33 09 00 36 01 01 32 03 FF FF FF" style="flex:1;min-width:260px;background:#05060a;color:#cfe;border:1px solid #000;border-radius:6px;padding:8px;font:12px ui-monospace,monospace">
+      <button class="btn" id="rawSend">Envoyer hex brut</button>
+      <button class="btn ghost" id="dbgClear">Vider</button>
+    </div>
+    <pre id="dbg"></pre>
+    <p class="hint">Le protocole documenté (BaggaBruh) n'a <b>aucun octet de zone</b> : une seule trame couleur globale. Utilisez le hex brut pour sonder d'autres trames.</p>
   </section>
 
   <section class="panel span2">

@@ -40,6 +40,7 @@ export class Effects {
       rgb = hsv2rgb(hue, 1, Math.max(0.15, v));
     } else if (this.mode === 'solid') rgb = this.solid;
     else rgb = [0, 0, 0];
-    return { rgb, dropping: this.dropping, strobing };
+    const strobeOn = strobing && !this.blackout && !this.padFlash ? Math.floor(now / 1000 * this.strobeHz * 2) % 2 === 0 : null;
+    return { rgb, dropping: this.dropping, strobing, strobeOn };
   }
 }
