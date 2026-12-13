@@ -1,4 +1,4 @@
-import { JblLink, PATTERNS } from './jbl.js';
+import { JblLink, PATTERNS, toHex, toAscii, parseHex } from './jbl.js';
 import { SerialLink, encodeFrame } from './serial.js';
 import { AudioEngine } from './audio.js';
 import { Effects, hex2rgb } from './effects.js';
@@ -15,15 +15,21 @@ function log(msg, cls = '') {
 const fx = new Effects();
 const audio = new AudioEngine();
 const dbgEl = $('dbg');
-const hx = (u) => [...u].map((b) => b.toString(16).padStart(2, '0')).join(' ').toUpperCase();
+const hx = toHex;
 function dbg(dir, bytes, tag) {
   const t = new Date().toISOString().slice(11, 23);
-  const span = document.createElement('div'); span.className = dir;
-  span.textContent = `${t} ${dir === 'tx' ? '→' : '←'} ${hx(bytes)}  ${tag ? '(' + tag + ')' : ''}`;
-  dbgEl.append(span); while (dbgEl.childElementCount > 400) dbgEl.firstChild.remove();
+  let extra = '';
+  if (dir !== 'tx' || tag === 'raw' || (tag || '').startsWith('raw')) {
+    extra = `  "${toAscii(bytes)}"`;
+    try { const j = JSON.parse(new TextDecoder().decode(bytes)); extra += '  JSON ' + JSON.stringify(j); } catch {}
+  }
+  const span = document.createElement('div'); span.className = dir === 'read' ? 'rd' : dir;
+  span.dataset.hex = hx(bytes);
+  span.textContent = `${t} ${dir === 'tx' ? '→' : dir === 'read' ? '◇' : '←'} ${hx(bytes)}  (${tag || ''})${extra}`;
+  dbgEl.append(span); while (dbgEl.childElementCount > 500) dbgEl.firstChild.remove();
   dbgEl.scrollTop = dbgEl.scrollHeight;
 }
-const jbl = new JblLink({ onFrame: dbg, onLog: log, onStatus: (s, n) => chip('jbl', s, n, 'JBL') });
+const jbl = new JblLink({ onFrame: dbg, onTree: renderTree, onLog: log, onStatus: (s, n) => chip('jbl', s, n, 'JBL') });
 const ser = new SerialLink({ onLog: log, onStatus: (s, n) => chip('ser', s, n, 'Serial') });
 
 function chip(k, s, n, label) {
@@ -42,7 +48,7 @@ if (problems.length) { $('compat').hidden = false; $('compat').textContent = pro
 
 // --- connections ---
 const guard = (fn) => async () => { try { await fn(); } catch (e) { log(`${e.name}: ${e.message}`, 'err'); chip('jbl', jbl.connected ? 'connected' : 'x', jbl.dev?.name, 'JBL'); } };
-$('jblBtn').onclick = guard(async () => { jbl.connected ? await jbl.disconnect() : await jbl.connect(); jbl.connected && applyModeToJbl(); });
+$('jblBtn').onclick = guard(async () => { jbl.connected ? await jbl.disconnect() : await jbl.connect(); if (jbl.connected) { $('drv').value = jbl.driver; applyDriver(); applyModeToJbl(); } });
 $('serBtn').onclick = async () => { try { ser.connected ? await ser.disconnect() : await ser.connect(+$('baud').value); } catch (e) { log(`${e.name}: ${e.message}`, 'err'); } };
 $('micBtn').onclick = async () => { try { await audio.start('mic'); log('Micro actif', 'ok'); } catch (e) { log(e.message, 'err'); } };
 $('tabBtn').onclick = async () => { try { await audio.start('display'); log('Capture audio onglet/système active', 'ok'); } catch (e) { log(e.message, 'err'); } };
@@ -172,3 +178,53 @@ $('verbose').onchange = (e) => (jbl.verbose = e.target.checked);
 $('rawSend').onclick = () => { try { jbl.raw($('rawHex').value); } catch (e) { log(e.message, 'err'); } };
 $('dbgClear').onclick = () => (dbgEl.textContent = '');
 setInterval(() => ($('dbgPat').textContent = 'motif ' + (jbl.pattern ?? '?')), 500);
+
+// --- GATT scanner / sniffer UI ---
+function renderTree(chars) {
+  const tree = $('tree'); tree.textContent = ''; const sel = $('chSel'); const prev = sel.value; sel.textContent = '';
+  $('gattN').textContent = chars.length ? chars.length + ' caractéristiques' : '—';
+  let cur = '';
+  chars.forEach((c) => {
+    if (c.svc !== cur) { cur = c.svc; const d = document.createElement('div'); d.className = 'svc'; d.textContent = 'SERVICE ' + c.svc; tree.append(d); }
+    const d = document.createElement('div'); d.className = 'chr';
+    d.innerHTML = `#${c.id} ${c.uuid} <span class="pr">[${c.props.join(', ')}]</span>${c.subscribed ? ' 🔔' : ''}`;
+    tree.append(d);
+    if (c.props.some((p) => p.startsWith('write'))) { const o = document.createElement('option'); o.value = c.id; o.textContent = `#${c.id} …${c.uuid.slice(-8)} [${c.props.join(',')}]`; sel.append(o); }
+  });
+  if (prev) sel.value = prev;
+  if (!sel.value && jbl.driver === 'aa') { const t = chars.find((c) => c.uuid.endsWith('0002')); if (t) sel.value = t.id; }
+}
+$('rescan').onclick = async () => { if (!jbl.connected) return log('Connectez-vous d\'abord', 'err'); await jbl.scan(); log('Re-scan terminé', 'ok'); };
+$('addUuid').onclick = () => {
+  const list = $('extraUuid').value.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+  jbl.extraUuids.push(...list); const seen = JSON.parse(localStorage.getItem('gattSeen') || '[]');
+  localStorage.setItem('gattSeen', JSON.stringify([...new Set([...seen, ...list])]));
+  log(`${list.length} UUID ajouté(s) — reconnectez la JBL pour les prendre en compte`, 'ok');
+};
+$('sndBtn').onclick = async () => {
+  try {
+    const m = $('sndMode').value, v = $('sndData').value;
+    let bytes;
+    if (m === 'hex') bytes = parseHex(v);
+    else { if (m === 'json') JSON.parse(v); bytes = new TextEncoder().encode(v); }
+    await jbl.writeChar(+$('chSel').value, bytes, $('sndResp').checked);
+  } catch (e) { log('Envoi: ' + e.message, 'err'); }
+};
+dbgEl.addEventListener('click', (e) => { const d = e.target.closest('div'); if (d?.dataset.hex) { $('sndData').value = d.dataset.hex; $('sndMode').value = 'hex'; } });
+
+// driver: once a format is identified, Rainbow / Strobe / pads use it
+function applyDriver() {
+  jbl.driver = $('drv').value;
+  jbl.tpl = { charId: $('chSel').value, mode: $('tplMode').value, color: $('tplColor').value, pattern: $('tplPat').value, sw: $('tplSw').value, withResponse: $('tplResp').checked };
+  jbl.lastColor = ''; jbl._sw = undefined; jbl.pattern = null;
+  localStorage.setItem('tplCfg', JSON.stringify({ drv: jbl.driver, ...jbl.tpl }));
+}
+$('tplApply').onclick = () => {
+  applyDriver(); log('Driver ' + jbl.driver + ' appliqué', 'ok');
+  fx.mode = 'idle'; jbl.lights(true); jbl.setColor(255, 255, 255);
+};
+$('drv').onchange = applyDriver;
+try {
+  const c = JSON.parse(localStorage.getItem('tplCfg') || 'null');
+  if (c) { $('drv').value = c.drv; $('tplMode').value = c.mode; $('tplColor').value = c.color; $('tplPat').value = c.pattern; $('tplSw').value = c.sw; $('tplResp').checked = c.withResponse; }
+} catch {}

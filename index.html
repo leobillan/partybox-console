@@ -88,6 +88,33 @@
   </section>
 
   <section class="panel span2">
+    <h2>Scanner &amp; Sniffer GATT <small id="gattN">—</small></h2>
+    <div class="row">
+      <button class="btn accent" id="rescan">Re-scanner GATT</button>
+      <input id="extraUuid" placeholder="UUID(s) service supplémentaires, séparés par virgule (pris en compte à la prochaine connexion)" style="flex:1;min-width:260px" class="txt">
+      <button class="btn" id="addUuid">Ajouter</button>
+    </div>
+    <div id="tree" class="tree">Connectez la JBL : tous les services/caractéristiques apparaîtront ici (notifications activées automatiquement).</div>
+    <h3>Envoyer sur une caractéristique</h3>
+    <div class="row">
+      <select id="chSel" style="max-width:340px"></select>
+      <select id="sndMode"><option value="hex">Hex</option><option value="text">Texte</option><option value="json">JSON</option></select>
+      <label><input type="checkbox" id="sndResp"> avec réponse</label>
+    </div>
+    <div class="row"><input id="sndData" class="txt" style="flex:1;min-width:260px" value="AA 31 00"><button class="btn" id="sndBtn">Envoyer</button></div>
+    <h3>Driver lumière (Rainbow / Strobe)</h3>
+    <div class="row">
+      <select id="drv"><option value="aa">Harman AA (PartyBox)</option><option value="tpl">Template personnalisé (format JBL One)</option></select>
+      <select id="tplMode"><option value="text">Texte / JSON</option><option value="hex">Hex</option></select>
+      <label><input type="checkbox" id="tplResp"> écriture avec réponse</label>
+    </div>
+    <div class="row"><input id="tplColor" class="txt" style="flex:1" placeholder='Couleur ex: {"cmd":"light","rgb":[{r},{g},{b}]}  |  hex: 01 02 {R} {G} {B}'></div>
+    <div class="row"><input id="tplPat" class="txt" style="flex:1" placeholder="Motif (optionnel) — {p} décimal, {P} hex"></div>
+    <div class="row"><input id="tplSw" class="txt" style="flex:1" placeholder="Lumière On/Off (optionnel) — {on} / {ON}"></div>
+    <div class="row"><button class="btn accent" id="tplApply">Appliquer &amp; tester blanc</button><span class="hint">Caractéristique ciblée = celle du sélecteur ci-dessus. Placeholders : {r}{g}{b} décimal, {R}{G}{B}{hex} hexa.</span></div>
+  </section>
+
+  <section class="panel span2">
     <h2>Debug BLE / testeur brut <small id="dbgPat">motif ?</small></h2>
     <div class="row">
       <button class="btn accent" id="tWhite">Test toutes zones Blanc</button>

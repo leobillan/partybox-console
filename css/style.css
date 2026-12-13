@@ -58,3 +58,8 @@ input[type=color]{vertical-align:middle;width:44px;height:30px;border:1px solid 
 #log{height:150px;overflow:auto;margin:0;padding:8px;background:#05060a;border:1px solid #000;border-radius:6px;font:12px var(--mono);color:#9aa3b8;white-space:pre-wrap}
 #dbg{height:220px;overflow:auto;margin:10px 0 0;padding:8px;background:#05060a;border:1px solid #000;border-radius:6px;font:12px var(--mono);white-space:pre-wrap}
 .tx{color:#ffb36b}.rx{color:#6be3ff}
+
+.txt{background:#05060a;color:#cfe;border:1px solid #000;border-radius:6px;padding:8px;font:12px ui-monospace,monospace}
+.tree{font:12px var(--mono);max-height:260px;overflow:auto;background:#05060a;border:1px solid #000;border-radius:6px;padding:8px;margin-top:10px;color:#9aa3b8}
+.tree .svc{color:var(--o);margin-top:6px}.tree .chr{margin-left:16px}.tree .pr{color:var(--c)}
+#dbg div{cursor:pointer}.rd{color:#c9a7ff}
